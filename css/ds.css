@@ -104,3 +104,10 @@ header .row{flex-wrap:nowrap;gap:6px;margin-top:0}
 header h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:900px){header{gap:6px}header .b{padding-left:10px;padding-right:10px}.hlogo{height:32px}header h2{font-size:1.05rem}.menu{padding:0 12px}}
 @media(max-width:400px){.hlogo{display:none}}
+/* ===== seleção de vários pedidos ===== */
+.selbox{width:26px;height:26px;margin:6px;accent-color:var(--brown);cursor:pointer}
+.selbar{position:fixed;left:var(--w);right:0;bottom:0;z-index:95;display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;padding:12px 20px;background:var(--card);border-top:2px solid var(--gold);box-shadow:0 -8px 24px rgba(46,23,12,.12)}
+.selbar[hidden]{display:none}.sb-t{flex:1 1 180px;font-weight:600}.sb-t b{margin-right:8px}.sb-t small{display:block;color:var(--red);font-weight:700}
+body.has-sel main{padding-bottom:90px}
+@media(max-width:900px){.selbar{left:0;bottom:calc(60px + env(safe-area-inset-bottom));padding:10px 12px}body.has-sel main{padding-bottom:210px}.selbar .b{flex:1 1 auto}}
+body.side-mini .selbar{left:76px}
