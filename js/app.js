@@ -213,8 +213,8 @@ const SCH = {
   atacado: {
     t: 'Pedido de atacado', extra: () => `<h4>Sabores do pedido</h4><div id="at-itens"></div><div class="row"><button type="button" class="b sm" onclick="addItem()">+ Adicionar sabor</button></div>`,
     f: [['data', 'Data do pedido', 'date'], ['clienteId', 'Cliente', 'select', optCli], ['copos', 'Copos devolvidos', 'number', null, 0], ['desconto', 'Desconto logística (vazio = automático)', 'number'], ['status', 'Status', 'select', [['NÃO PAGO', 'Pendente'], ['PAGO', 'Pago']]], ['prazoPag', 'Pagar até (prazo de pagamento, opcional)', 'date'], ['venc', 'Validade dos pudins deste pedido (opcional)', 'date', null, '']],
-    h: ['#', 'Data', 'Cliente', 'Sabores', 'Qtd', 'Líquido', 'Validade dos pudins', 'Status'],
-    r: a => ['#' + a.num, fdata(a.data), a.cliente, resumoAt(a), a.qtd, R$(a.totalLiquido), a.venc ? fdata(a.venc) : '-', `<span class="tag ${a.status === 'PAGO' ? 'ok' : 'no'}">${a.status === 'PAGO' ? 'Pago' : (atrasado(a) ? atrasoTxt(a) : 'Pendente')}</span>`],
+    h: ['Selecionar', '#', 'Data', 'Cliente', 'Sabores', 'Qtd', 'Líquido', 'Validade dos pudins', 'Status'],
+    r: a => [chk(a), '#' + a.num, fdata(a.data), a.cliente, resumoAt(a), a.qtd, R$(a.totalLiquido), a.venc ? fdata(a.venc) : '-', `<span class="tag ${a.status === 'PAGO' ? 'ok' : 'no'}">${a.status === 'PAGO' ? 'Pago' : (atrasado(a) ? atrasoTxt(a) : 'Pendente')}</span>`],
     ex: a => a.status === 'PAGO' ? bt('📄 Recibo', `reciboPedido(${a.id})`, 'v') : bt('📤 Cobrar', `cobrar(${a.clienteId})`, 'v') + bt('💰 Receber', `receber(${a.id})`, 'ok'),
     pre: o => {
       const c = db.clientes.find(x => x.id == o.clienteId); if (!c) { toast('Cadastre e escolha um cliente.', 1); return false; }
@@ -295,7 +295,7 @@ function histCorpo(l) {
   if (q) rows = rows.filter(r => r.join(' ').replace(/<[^>]*>/g, ' ').toLowerCase().includes(q));
   if (S.c >= 0) rows.sort((a, b) => S.d * cmp(a[S.c], b[S.c]));
   const lim = pg[l] || 10, falta = rows.length - lim;
-  const thf = (i, x) => x && x !== 'Ações' ? `<button class="th-s" onclick="histSort('${l}',${i})" aria-label="Ordenar por ${x}">${x}${S.c === i ? (S.d > 0 ? ' ▲' : ' ▼') : ''}</button>` : x;
+  const thf = (i, x) => x && x !== 'Ações' && x !== 'Selecionar' ? `<button class="th-s" onclick="histSort('${l}',${i})" aria-label="Ordenar por ${x}">${x}${S.c === i ? (S.d > 0 ? ' ▲' : ' ▼') : ''}</button>` : x;
   return tbl(X.h, rows.slice(0, lim), q ? 'Nada encontrado para essa busca.' : X.vz, thf) + (falta > 0 ? `<div class="row mais"><button class="b" onclick="verMais('${l}')">Ver mais ${Math.min(10, falta)} (restam ${falta})</button></div>` : '');
 }
 function histRender(l) { pg[l] = 10; $('hb-' + l).innerHTML = histCorpo(l); const s = $('hs-' + l); if (s) s.value = (hs[l] || { c: -1 }).c; }
@@ -305,7 +305,7 @@ function histCol(l, c) { hs[l] = { c: +c, d: 1 }; histRender(l); }
 function histDir(l) { const S = hs[l]; if (S && S.c >= 0) { S.d = -S.d; histRender(l); } }
 function hist(l, h, todos, fn, vz) {
   HX[l] = { h, todos, fn, vz }; const aberto = histOpen[l] ?? !['estoqueMov', 'producoes'].includes(l), S = hs[l] || { c: -1 };
-  return `<details class="hist" ${aberto ? 'open' : ''} ontoggle="histOpen['${l}']=this.open"><summary><span>${HT[l]}</span><b>${todos.length}</b></summary><div class="hbusca"><input type="search" id="hq-${l}" value="${(hq[l] || '').replace(/"/g, '&quot;')}" placeholder="Buscar neste histórico" aria-label="Buscar em ${HT[l]}" oninput="histBusca('${l}',this.value)"><select id="hs-${l}" aria-label="Ordenar por" onchange="histCol('${l}',this.value)"><option value="-1">Ordem padrão</option>${h.map((x, i) => x && x !== 'Ações' ? `<option value="${i}" ${S.c === i ? 'selected' : ''}>${x}</option>` : '').join('')}</select><button class="b sm" aria-label="Inverter ordem" onclick="histDir('${l}')">↕</button></div><div id="hb-${l}">${histCorpo(l)}</div></details>`;
+  return `<details class="hist" ${aberto ? 'open' : ''} ontoggle="histOpen['${l}']=this.open"><summary><span>${HT[l]}</span><b>${todos.length}</b></summary><div class="hbusca"><input type="search" id="hq-${l}" value="${(hq[l] || '').replace(/"/g, '&quot;')}" placeholder="Buscar neste histórico" aria-label="Buscar em ${HT[l]}" oninput="histBusca('${l}',this.value)"><select id="hs-${l}" aria-label="Ordenar por" onchange="histCol('${l}',this.value)"><option value="-1">Ordem padrão</option>${h.map((x, i) => x && x !== 'Ações' && x !== 'Selecionar' ? `<option value="${i}" ${S.c === i ? 'selected' : ''}>${x}</option>` : '').join('')}</select><button class="b sm" aria-label="Inverter ordem" onclick="histDir('${l}')">↕</button></div><div id="hb-${l}">${histCorpo(l)}</div></details>`;
 }
 const verMais = l => { pg[l] = (pg[l] || 10) + 10; updateAll(); };
 function rLista(l) {
@@ -328,7 +328,8 @@ const H = {
     <div id="pv-cart"></div>
     <div class="card adm"><h3>2. Pagamento</h3><div class="fg">
     <div><label>Data</label><input id="pv-data" type="date" value="${hoje()}"></div>
-    <div><label>Forma de pagamento</label><select id="pv-pg" onchange="$('pv-asaas-w').hidden=this.value!=='PIX'"><option value="PIX">PIX</option><option value="Dinheiro">Dinheiro</option><option value="Credito Insercao">Crédito (inserção)</option><option value="Credito Aproximacao">Crédito (aproximação)</option><option value="Debito Insercao">Débito (inserção)</option><option value="Debito Aproximacao">Débito (aproximação)</option><option value="Cartao Online">Link (cartão online)</option></select></div>
+    <div><label>Forma de pagamento</label><select id="pv-pg" onchange="$('pv-asaas-w').hidden=this.value!=='PIX';$('pv-if-w').hidden=this.value!=='IFOOD'"><option value="PIX">PIX</option><option value="Dinheiro">Dinheiro</option><option value="Credito Insercao">Crédito (inserção)</option><option value="Credito Aproximacao">Crédito (aproximação)</option><option value="Debito Insercao">Débito (inserção)</option><option value="Debito Aproximacao">Débito (aproximação)</option><option value="Cartao Online">Link (cartão online)</option><option value="IFOOD">iFood</option></select></div>
+    <div id="pv-if-w" hidden><label>Descontar o valor total do pedido de</label><select id="pv-ifd"><option value="MaoObra">Mão de obra</option><option value="Beatriz">Beatriz</option></select></div>
     <div id="pv-asaas-w"><label>Taxa Asaas (R$ 0,14)</label><input id="pv-asaas" type="checkbox"></div>
     <div><label>Desconto (R$)</label><input id="pv-desc" type="number" step="any" value="0" oninput="pdvTot()"></div>
     <div><label>Taxa de entrega (R$)</label><input id="pv-ent" type="number" step="any" value="0" oninput="pdvTot()"></div>
@@ -432,10 +433,11 @@ function pedidosVarejo() {
   return out.map(it => { it.sort((a, b) => a.id - b.id); const ns = it.map(v => v.num), mn = Math.min(...ns), mx = Math.max(...ns); return { itens: it, ids: it.map(v => v.id), num: mn === mx ? '' + mn : mn + '–' + mx, data: it[0].data, pgto: it[0].pgto, evento: it[0].evento, liq: it.reduce((a, v) => a + num(v.liquido), 0), ins: it.reduce((a, v) => a + Math.max(0, qtdTotal(v) * num(v.custoUnd) - (M.get('v:' + v.id) || 0)), 0) }; });
 }
 function excluirVarejo(ids) {
+  const peds = new Set(db.vendas.filter(x => ids.includes(x.id)).map(x => x.pedido).filter(Boolean));
   if (!confirm(ids.length > 1 ? `Excluir este pedido inteiro (${ids.length} itens)? Os saldos serão recalculados.` : 'Excluir este registro? Os saldos serão recalculados.')) return;
-  db.vendas = db.vendas.filter(x => !ids.includes(x.id)); guardar(); toast('Excluído.');
+  db.vendas = db.vendas.filter(x => !ids.includes(x.id)); db.pagamentos = db.pagamentos.filter(p => !(p.auto && peds.has(p.ref))); guardar(); toast('Excluído.');
 }
-R.vendas = () => { $('lista-vendas').innerHTML = hist('vendas', ['#', 'Data', 'Produto', 'Sabores', 'Líquido', 'Pgto', ''], pedidosVarejo(), p => ['#' + p.num, fdata(p.data), p.itens.map(v => `${v.produto} (${v.qtd}x)`).join(' + ') + (p.evento ? ' 🎄' : ''), p.itens.map(nomeSab).join(' + '), R$(p.liq), p.pgto, bt('🗑️', `excluirVarejo([${p.ids}])`, 'red')]); };
+R.vendas = () => { $('lista-vendas').innerHTML = hist('vendas', ['#', 'Data', 'Produto', 'Sabores', 'Líquido', 'Pgto', ''], pedidosVarejo(), p => ['#' + p.num, fdata(p.data), p.itens.map(v => `${v.produto} (${v.qtd}x)`).join(' + ') + (p.evento ? ' 🎄' : ''), p.itens.map(nomeSab).join(' + '), R$(p.liq), p.pgto === 'IFOOD' ? 'iFood' : p.pgto, bt('🗑️', `excluirVarejo([${p.ids}])`, 'red')]); };
 R.atacado = () => { const s = $('f-atacado-clienteId'); if (s && !edit.atacado) { const v = s.value; s.innerHTML = optCli().map(x => `<option value="${x[0]}">${x[1]}</option>`).join(''); if ([...s.options].some(o => o.value === v)) s.value = v; } rLista('atacado'); };
 R.clientes = () => {
   const rc = recompra(), n = rc.filter(x => x.alerta).length;
@@ -450,7 +452,7 @@ R.clientes = () => {
 R.receber = () => {
   const p = db.atacado.filter(a => a.status !== 'PAGO').sort((a, b) => (a.prazoPag || a.data) < (b.prazoPag || b.data) ? -1 : 1);
   $('rec-k').innerHTML = KB('Total pendente na rua', p.reduce((a, x) => a + num(x.totalLiquido), 0), 'neg') + kpi('Pedidos em aberto', p.length) + kpi('Pagamento em atraso', p.filter(atrasado).length);
-  $('rec-t').innerHTML = tbl(['Pedido', 'Data', 'Cliente', 'Qtd', 'Valor', 'Pagar até', 'Validade dos pudins', 'Situação', 'Ações'], p.map(a => ['#' + a.num, fdata(a.data), a.cliente, a.qtd, R$(a.totalLiquido), a.prazoPag ? fdata(a.prazoPag) : '-', a.venc ? fdata(a.venc) : '-', `<span class="tag ${atrasado(a) ? 'no' : 'wa'}">${atrasado(a) ? atrasoTxt(a) : 'Em aberto'}</span>`, bt('📤 Cobrar', `cobrar(${a.clienteId})`, 'v') + bt('💰 Receber', `receber(${a.id})`, 'ok')]), 'Nenhum pedido em aberto. 🎉');
+  $('rec-t').innerHTML = tbl(['Selecionar', 'Pedido', 'Data', 'Cliente', 'Qtd', 'Valor', 'Pagar até', 'Validade dos pudins', 'Situação', 'Ações'], p.map(a => [chk(a), '#' + a.num, fdata(a.data), a.cliente, a.qtd, R$(a.totalLiquido), a.prazoPag ? fdata(a.prazoPag) : '-', a.venc ? fdata(a.venc) : '-', `<span class="tag ${atrasado(a) ? 'no' : 'wa'}">${atrasado(a) ? atrasoTxt(a) : 'Em aberto'}</span>`, bt('📤 Cobrar', `cobrar(${a.clienteId})`, 'v') + bt('💰 Receber', `receber(${a.id})`, 'ok')]), 'Nenhum pedido em aberto. 🎉');
 };
 R.compras = () => rLista('compras');
 R.precos = () => {
@@ -479,14 +481,16 @@ function ajustar(k) { ask('Ajustar: ' + k, [['d', 'Data', 'date', hoje()], ['op'
 function sacar(t) { ask('Saque — ' + t, [['d', 'Data', 'date', hoje()], ['v', 'Valor (R$)', 'number'], ['o', 'Observação', 'text']], r => { if (!num(r.v)) return toast('Valor inválido.', 1); db.pagamentos.push({ id: uid(), data: r.d, tipo: t, valor: num(r.v), obs: r.o }); guardar(); toast('Saque registrado.'); }); }
 function contar(k) { const at = r2(saldos()[k]); ask('Contagem real: ' + ITENS[k][0], [['q', `Quantidade real agora (sistema: ${at} ${ITENS[k][1]})`, 'number', at]], r => { const d = r2(num(r.q) - at); if (!d) return; db.estoqueMov.push({ id: uid(), data: hoje(), tipo: d > 0 ? 'entrada' : 'saida', item: k, qtd: Math.abs(d), desc: 'Contagem real' }); guardar(); toast('Estoque ajustado.'); }); }
 const FORMAS = ['PIX', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Transferência', 'Boleto', 'Outro'].map(f => [f, f]);
-function receber(id) {
-  const a = db.atacado.find(x => x.id === id); if (!a) return;
-  const dosAvisos = !$('modal').hidden && $('m-t').textContent.includes('Pagamento em atraso');
-  ask(`Receber ${R$(a.totalLiquido)} de ${a.cliente}`, [['forma', 'Forma de pagamento', 'select', 'PIX', FORMAS], ['data', 'Data do pagamento', 'date', hoje()]], v => {
-    a.status = 'PAGO'; a.pagoEm = v.data || hoje(); a.formaPag = v.forma; guardar(); toast('Pagamento confirmado. O recibo já pode ser gerado.');
-    if (dosAvisos) avisos('pend');
+function receberVarios(ids) {
+  const ps = db.atacado.filter(a => ids.includes(a.id) && a.status !== 'PAGO'); if (!ps.length) return;
+  if (new Set(ps.map(a => a.clienteId)).size > 1) return toast('Selecione pedidos do mesmo cliente.', 1);
+  const tot = ps.reduce((s, a) => s + num(a.totalLiquido), 0), dosAvisos = !$('modal').hidden && $('m-t').textContent.includes('Pagamento em atraso');
+  ask(`Receber ${R$(tot)} de ${ps[0].cliente}${ps.length > 1 ? ` (${ps.length} pedidos: ${ps.map(a => '#' + a.num).join(', ')})` : ''}`, [['forma', 'Forma de pagamento', 'select', 'PIX', FORMAS], ['data', 'Data do pagamento', 'date', hoje()]], v => {
+    ps.forEach(a => { a.status = 'PAGO'; a.pagoEm = v.data || hoje(); a.formaPag = v.forma; }); selAt.clear(); guardar();
+    toast(ps.length > 1 ? `${ps.length} pedidos pagos de uma vez. O recibo pode juntar todos.` : 'Pagamento confirmado. O recibo já pode ser gerado.'); if (dosAvisos) avisos('pend');
   });
 }
+const receber = id => receberVarios([id]);
 function contatado(id) { const c = db.clientes.find(x => x.id === id); c.contatadoEm = hoje(); guardar(); if (!$('modal').hidden) avisos('rc'); }
 function toggleAtivo(id) { const c = db.clientes.find(x => x.id === id); c.ativo = c.ativo === 'nao' ? 'sim' : 'nao'; guardar(); }
 function histCliente(id) { const c = db.clientes.find(x => x.id === id); info('Histórico — ' + c.nome, tbl(['Data', 'Sabor', 'Qtd', 'Valor', 'Status'], ordenar(db.atacado.filter(a => a.clienteId === id)).map(a => [fdata(a.data), resumoAt(a), a.qtd, R$(a.totalLiquido), a.status === 'PAGO' ? 'Pago' : 'Pendente']))); }
@@ -510,18 +514,27 @@ function pdvFinal() {
     const d = tb ? desc * i.bruto / tb : 0, cob = i.bruto - d, taxa = pg === 'PIX' ? ($('pv-asaas').checked && !ix ? 0.14 : 0) : cob * tx / 100, sabs = i.saboresCombo || [i.sabor];
     db.vendas.push({ id: uid(), num: n, pedido: ped, data, produto: i.produto, sabor: i.sabor, saboresCombo: i.saboresCombo, qtd: i.qtd, pgto: pg, bruto: r2(i.bruto), desconto: r2(d), taxa: r2(taxa), liquido: r2(cob - taxa), entrega: ix ? 0 : r2(ent), sacTipo: ix ? 'nenhuma' : $('pv-sac').value, sacQtd: ix ? 0 : num($('pv-sacq').value), custoUnd: sabs.reduce((a, s) => a + custo(s, 'varejo'), 0) / sabs.length + (ev ? num(ev.custoExtra) : 0), evento: ev ? ev.id : '' });
   });
-  cart = []; pdvCart(); $('pv-desc').value = 0; $('pv-ent').value = 0; guardar(); toast('Venda finalizada!');
+  let msg = 'Venda finalizada!';
+  if (pg === 'IFOOD') { /* rateio normal acima; depois desconta o total do pedido da caixinha escolhida, com o pedido na observação */
+    const tot = r2(Math.max(0, tb - desc + ent)), dest = $('pv-ifd').value;
+    db.pagamentos.push({ id: uid(), num: prox(db.pagamentos), data, tipo: dest, valor: tot, obs: `iFood - Pedido #${n}`, ref: ped, auto: true });
+    msg = `Venda iFood finalizada. ${R$(tot)} descontados de ${dest === 'MaoObra' ? 'Mão de obra' : 'Beatriz'} (Pedido #${n}).`;
+  }
+  cart = []; pdvCart(); $('pv-desc').value = 0; $('pv-ent').value = 0; guardar(); toast(msg);
 }
 
 /* RECIBO PDF */
 let _logo;
 function logo() { return _logo || (_logo = new Promise(res => { const i = new Image(); i.onload = () => { try { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); res({ u: c.toDataURL('image/png'), w: 26 * i.naturalWidth / i.naturalHeight, h: 26 }); } catch (e) { res(null); } }; i.onerror = () => res(null); i.src = 'assets/logo.png'; })); }
-function reciboPedido(id) {
-  const a = db.atacado.find(x => x.id === id); if (!a) return;
-  if (a.status !== 'PAGO') return toast('O recibo só pode ser gerado depois que o pedido for pago.', 1);
-  if (a.formaPag) return recibo(a.clienteId, [id]);
-  ask('Forma de pagamento', [['forma', 'Este pedido foi pago antes de registrarmos a forma de pagamento. Como foi pago?', 'select', 'PIX', FORMAS]], v => { a.formaPag = v.forma; guardar(); recibo(a.clienteId, [id]); });
+function reciboVarios(ids) {
+  const ps = db.atacado.filter(a => ids.includes(a.id)); if (!ps.length) return;
+  if (ps.some(a => a.status !== 'PAGO')) return toast('O recibo só pode ser gerado depois que o pedido for pago.', 1);
+  if (new Set(ps.map(a => a.clienteId)).size > 1) return toast('Selecione pedidos do mesmo cliente.', 1);
+  const sem = ps.filter(a => !a.formaPag), ir = () => { selAt.clear(); updateAll(); recibo(ps[0].clienteId, ps.map(a => a.id)); };
+  if (!sem.length) return ir();
+  ask('Forma de pagamento', [['forma', `${sem.length > 1 ? 'Estes pedidos foram pagos' : 'Este pedido foi pago'} antes de registrarmos a forma de pagamento. Como foi pago?`, 'select', 'PIX', FORMAS]], v => { sem.forEach(a => a.formaPag = v.forma); guardar(); ir(); });
 }
+const reciboPedido = id => reciboVarios([id]);
 /* ---------- PEDIDOS EM ABERTO: imagem padrão (PNG) gerada pelo botão Cobrar ---------- */
 const carregaImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('imagem ' + src)); i.src = src; });
 async function cobrancaImagem(c, ps) {
@@ -567,8 +580,8 @@ async function cobrancaImagem(c, ps) {
   return new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/png'));
 }
 let _cob = null;
-async function cobrar(cid) {
-  const c = db.clientes.find(x => x.id === cid) || { nome: 'Cliente' }, ps = db.atacado.filter(a => a.clienteId === cid && a.status !== 'PAGO').sort((a, b) => a.data < b.data ? -1 : 1);
+async function cobrar(cid, ids) {
+  const c = db.clientes.find(x => x.id === cid) || { nome: 'Cliente' }, ps = db.atacado.filter(a => a.clienteId === cid && a.status !== 'PAGO' && (!ids || ids.includes(a.id))).sort((a, b) => a.data < b.data ? -1 : 1);
   if (!ps.length) return toast('Esse cliente não tem pedidos em aberto.', 1);
   toast('Gerando a imagem...');
   try {
@@ -790,14 +803,14 @@ function flat(o, p = '', r = {}) { for (const k in (o || {})) { const v = o[k], 
 function registrarLog(velho, forcar) {
   const ts = Date.now(), out = [], imp = {};
   try { const a = caixasDe(velho), b = caixas(); Object.keys(b).forEach(k => { if (Math.abs(b[k] - a[k]) >= 0.005) imp[k] = [r2(a[k]), r2(b[k])]; }); } catch (e) { }
-  const mk = (col, acao, desc, rid, antes, antesDesc) => out.push({ id: uid(), ts, quem: email, col, acao, desc, rid: rid ?? null, antes: antes || null, antesDesc: antesDesc || null, v: imp });
+  const mk = (col, acao, desc, rid, antes, antesDesc, rel) => out.push({ id: uid(), ts, quem: email, col, acao, desc, rid: rid ?? null, antes: antes || null, antesDesc: antesDesc || null, rel: rel && rel.length ? rel : null, v: imp });
   if (forcar) mk('sistema', 'restaurou', 'Backup restaurado ou importado');
   else {
     LOGC.forEach(c => {
       const A = new Map(arr(velho[c]).map(x => [x.id, x])), B = new Map(arr(db[c]).map(x => [x.id, x]));
-      const derivado = x => (c === 'estoqueMov' || c === 'despesas') && x.ref;
+      const derivado = x => ((c === 'estoqueMov' || c === 'despesas') && x.ref) || (c === 'pagamentos' && x.auto);
       if (c === 'vendas') {
-        const grupo = (lista, acao) => { if (!lista.length) return; const ns = [...new Set(lista.map(v => v.num))]; mk('vendas', acao, `Venda #${ns.join(', #')}: ${R$(lista.reduce((a, v) => a + num(v.liquido), 0))} (${lista.map(v => `${v.produto} ${v.qtd}x ${nomeSab(v)}`).join(' + ')})`, lista.length > 1 ? lista.map(v => v.id) : lista[0].id, acao === 'excluiu' ? (lista.length > 1 ? lista : lista[0]) : null); };
+        const grupo = (lista, acao) => { if (!lista.length) return; const ns = [...new Set(lista.map(v => v.num))], peds = new Set(lista.map(v => v.pedido).filter(Boolean)), rel = (acao === 'criou' ? arr(db.pagamentos) : arr(velho.pagamentos)).filter(p => p.auto && peds.has(p.ref)); mk('vendas', acao, `Venda #${ns.join(', #')}: ${R$(lista.reduce((a, v) => a + num(v.liquido), 0))} (${lista.map(v => `${v.produto} ${v.qtd}x ${nomeSab(v)}`).join(' + ')})`, lista.length > 1 ? lista.map(v => v.id) : lista[0].id, acao === 'excluiu' ? (lista.length > 1 ? lista : lista[0]) : null, null, rel); };
         grupo([...B.values()].filter(r => !A.has(r.id)), 'criou'); grupo([...A.values()].filter(r => !B.has(r.id)), 'excluiu');
         B.forEach((r, id) => { const o = A.get(id); if (o && JSON.stringify(o) !== JSON.stringify(r)) mk(c, 'editou', dLog(c, r), id, o, dLog(c, o)); });
         return;
@@ -814,8 +827,8 @@ function desfazer(id) {
   const e = db.log.find(x => x.id === id); if (!e) return;
   if (!confirm(`Desfazer esta alteração?\n\n${e.desc}\n\nO lançamento volta ao estado de antes.`)) return;
   const l = e.col, A = db[l], ids = [].concat(e.rid), antes = e.antes ? [].concat(e.antes) : [];
-  if (e.acao === 'criou') { db[l] = A.filter(x => !ids.includes(x.id)); if (l === 'compras') { db.estoqueMov = db.estoqueMov.filter(x => !ids.includes(x.ref)); db.despesas = db.despesas.filter(x => !ids.includes(x.ref)); } }
-  else if (e.acao === 'excluiu') { if (antes.every(r => A.some(x => x.id === r.id))) return toast('Esse lançamento já existe de novo.', 1); antes.forEach(r => { if (!A.some(x => x.id === r.id)) { db[l].push(r); if (l === 'compras') SCH.compras.pos(r, true); } }); }
+  if (e.acao === 'criou') { db[l] = A.filter(x => !ids.includes(x.id)); if (e.rel) db.pagamentos = db.pagamentos.filter(p => !e.rel.some(r => r.id === p.id)); if (l === 'compras') { db.estoqueMov = db.estoqueMov.filter(x => !ids.includes(x.ref)); db.despesas = db.despesas.filter(x => !ids.includes(x.ref)); } }
+  else if (e.acao === 'excluiu') { if (antes.every(r => A.some(x => x.id === r.id))) return toast('Esse lançamento já existe de novo.', 1); antes.forEach(r => { if (!A.some(x => x.id === r.id)) { db[l].push(r); if (l === 'compras') SCH.compras.pos(r, true); } }); (e.rel || []).forEach(r => { if (!db.pagamentos.some(p => p.id === r.id)) db.pagamentos.push(r); }); }
   else if (e.acao === 'editou') { const i = A.findIndex(x => x.id === e.rid); if (i < 0) return toast('Esse lançamento não existe mais.', 1); A[i] = e.antes; }
   e.desfeito = true; guardar(); toast('Alteração desfeita.');
 }
@@ -907,6 +920,24 @@ function salvarValidade() {
   db.config.validadePudins = d; db.config.validadeAviso = Math.max(0, Math.round(num($('cv-aviso').value))); guardar(); toast('Validade salva.');
 }
 
+/* ============ SELEÇÃO DE VÁRIOS PEDIDOS (atacado): receber, recibo único e cobrar ============ */
+const selAt = new Set();
+const chk = a => `<input type="checkbox" class="selbox" aria-label="Selecionar pedido #${a.num} de ${a.cliente}" ${selAt.has(a.id) ? 'checked' : ''} onchange="selPedido(${a.id},this.checked)">`;
+function selPedido(id, on) { on ? selAt.add(id) : selAt.delete(id); renderSel(); }
+function selLimpa() { selAt.clear(); updateAll(); }
+function renderSel() {
+  const bar = $('selbar'); if (!bar) return;
+  for (const id of [...selAt]) if (!db.atacado.some(a => a.id === id)) selAt.delete(id);
+  const t = document.querySelector('.tab.on'), ps = db.atacado.filter(a => selAt.has(a.id)), ok = t && (t.id === 'tab-atacado' || t.id === 'tab-receber') && ps.length;
+  document.body.classList.toggle('has-sel', !!ok); bar.hidden = !ok; if (!ok) return;
+  const ab = ps.filter(a => a.status !== 'PAGO'), pg = ps.filter(a => a.status === 'PAGO'), mesmo = new Set(ps.map(a => a.clienteId)).size === 1, ids = ps.map(a => a.id).join(','), tot = ps.reduce((s, a) => s + num(a.totalLiquido), 0);
+  let acoes = '', aviso = '';
+  if (!mesmo) aviso = 'Escolha pedidos do mesmo cliente.'; else if (ab.length && pg.length) aviso = 'Escolha só pedidos abertos ou só pedidos pagos.';
+  else if (ab.length) acoes = `<button class="b pri adm" onclick="receberVarios([${ids}])">Receber juntos</button><button class="b" onclick="cobrar(${ps[0].clienteId},[${ids}])">Cobrar</button>`;
+  else acoes = `<button class="b pri" onclick="reciboVarios([${ids}])">Gerar recibo único</button>`;
+  bar.innerHTML = `<span class="sb-t"><b>${ps.length} pedido${ps.length > 1 ? 's' : ''}</b> ${R$(tot)}${aviso ? `<small>${aviso}</small>` : ''}</span>${acoes}<button class="b" onclick="selLimpa()">Limpar</button>`;
+}
+
 /* ============ NAVEGAÇÃO / INICIALIZAÇÃO ============ */
 const visiveis = () => TABS.filter(t => role === 'admin' || (t[0] !== 'config' && db.config.abasViewer[t[0]]));
 const NAVG = [['Visão geral', ['dashboard']], ['Vendas', ['vendas', 'atacado', 'receber', 'clientes', 'eventos']], ['Produção e compras', ['estoque', 'compras', 'precos']], ['Financeiro', ['despesas', 'saques', 'rateio', 'contagem', 'fechamento']], ['Sistema', ['log', 'config']]];
@@ -921,7 +952,7 @@ function switchTab(id) {
   $('tab-' + id).classList.add('on'); const b = $('nv-' + id); document.querySelectorAll('#nav button').forEach(e => e.removeAttribute('aria-current')); if (b) { b.classList.add('on'); b.setAttribute('aria-current', 'page'); } $('titulo').textContent = TABS.find(t => t[0] === id)[2]; $('crumb').textContent = (NAVG.find(g => g[1].includes(id)) || [''])[0]; window.scrollTo(0, 0);
   $('side').classList.remove('open'); if (id === 'config') rConfig(); localStorage.setItem('pudimTab', id); updateAll();
 }
-function updateAll() { setTimeout(ligaLabels, 0);
+function updateAll() { setTimeout(ligaLabels, 0); setTimeout(renderSel, 0);
   aplicarCustom(); refreshSel(); bnavSync();
   if (!$('bdg')) buildNav(); else if (visiveis().length !== $('nav').children.length) { buildNav(); }
   const ativa = document.querySelector('.tab.on'); if (!ativa) return;
