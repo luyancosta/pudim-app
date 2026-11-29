@@ -65,7 +65,7 @@ function ordenaTabela(t, i, dir) {
 function tabelas(root) {
   (root.matches && root.matches('.tw') ? [root] : [...root.querySelectorAll('.tw')]).forEach(tw => {
     const t = tw.querySelector('table'); if (tw.dataset.s || tw.closest('.hist') || !t || !t.tHead || t.tBodies[0].rows.length < 3) return; tw.dataset.s = 1;
-    const ths = [...t.tHead.rows[0].cells], cols = ths.map((th, i) => [i, th.textContent.trim()]).filter(c => c[1] && c[1] !== 'Ações'); let est = { i: -1, d: 1 };
+    const ths = [...t.tHead.rows[0].cells], cols = ths.map((th, i) => [i, th.textContent.trim()]).filter(c => c[1] && c[1] !== 'Ações' && c[1] !== 'Selecionar'); let est = { i: -1, d: 1 };
     cols.forEach(([i]) => { const th = ths[i]; th.tabIndex = 0; th.classList.add('sortable'); const go = () => { est = { i, d: est.i === i ? -est.d : 1 }; ordenaTabela(t, est.i, est.d); sel.value = i; }; th.onclick = go; th.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
     const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Ordenar por'); sel.innerHTML = cols.map(([i, n]) => `<option value="${i}">${n}</option>`).join('');
     sel.onchange = () => { est = { i: +sel.value, d: 1 }; ordenaTabela(t, est.i, 1); };
