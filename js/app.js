@@ -202,6 +202,12 @@ const wpp = c => { const d = (c.tel || '').replace(/\D/g, ''); return 'https://w
 /* PAGAMENTO em atraso = pedido não pago depois do prazo ('Pagar até'). A VALIDADE (a.venc) é só dos pudins. */
 const atrasado = a => a.status !== 'PAGO' && a.prazoPag && a.prazoPag < hoje();
 const atrasoTxt = a => `PAGAMENTO EM ATRASO DESDE ${fdata(addDias(a.prazoPag, 1))}`;
+/* ENTRADA paga na hora do pedido (sinal): a.entrada em R$ (a.entradaPct guarda o % se foi digitado assim).
+   O pedido continua pendente até receber o restante; só aí entra nos números (como antes). */
+const pagoAt = a => Math.min(num(a.entrada), num(a.totalLiquido));
+const faltaAt = a => a.status === 'PAGO' ? 0 : r2(num(a.totalLiquido) - pagoAt(a));
+const entPct = a => a.entradaPct ? ` (${r2(a.entradaPct).toString().replace('.', ',')}%)` : '';
+const entInfo = a => a.status !== 'PAGO' && pagoAt(a) > 0 ? `<br><small>Pago no pedido ${R$(pagoAt(a))}${entPct(a)} • falta ${R$(faltaAt(a))}</small>` : '';
 
 /* ============ CRUD GENÉRICO ============ */
 const optCli = () => db.clientes.filter(c => c.ativo !== 'nao').map(c => [c.id, c.nome]);
@@ -212,9 +218,9 @@ const SCH = {
   clientes: { t: 'Cliente', custom: 1, req: ['nome', 'tel'], f: [['nome', 'Nome do cliente', 'text'], ['tel', 'Telefone (com DDD)', 'tel'], ['endereco', 'Endereço (rua, número, bairro)', 'text'], ['cidade', 'Cidade', 'text'], ['uf', 'Estado (UF)', 'text'], ['prazo', 'Prazo de recompra em dias (vazio = padrão)', 'number'], ['obs', 'Observações', 'text']] },
   atacado: {
     t: 'Pedido de atacado', extra: () => `<h4>Sabores do pedido</h4><div id="at-itens"></div><div class="row"><button type="button" class="b sm" onclick="addItem()">+ Adicionar sabor</button></div>`,
-    f: [['data', 'Data do pedido', 'date'], ['clienteId', 'Cliente', 'select', optCli], ['copos', 'Copos devolvidos', 'number', null, 0], ['desconto', 'Desconto logística (vazio = automático)', 'number'], ['status', 'Status', 'select', [['NÃO PAGO', 'Pendente'], ['PAGO', 'Pago']]], ['prazoPag', 'Pagar até (prazo de pagamento, opcional)', 'date'], ['venc', 'Validade dos pudins deste pedido (opcional)', 'date', null, '']],
+    f: [['data', 'Data do pedido', 'date'], ['clienteId', 'Cliente', 'select', optCli], ['copos', 'Copos devolvidos', 'number', null, 0], ['desconto', 'Desconto logística (vazio = automático)', 'number'], ['status', 'Status', 'select', [['NÃO PAGO', 'Pendente'], ['PAGO', 'Pago']]], ['entradaTxt', 'Já pago na hora do pedido (opcional): valor em R$ ou % — ex.: 100 ou 50%', 'text'], ['prazoPag', 'Pagar até (prazo de pagamento, opcional)', 'date'], ['venc', 'Validade dos pudins deste pedido (opcional)', 'date', null, '']],
     h: ['Selecionar', '#', 'Data', 'Cliente', 'Sabores', 'Qtd', 'Líquido', 'Validade dos pudins', 'Status'],
-    r: a => [chk(a), '#' + a.num, fdata(a.data), a.cliente, resumoAt(a), a.qtd, R$(a.totalLiquido), a.venc ? fdata(a.venc) : '-', `<span class="tag ${a.status === 'PAGO' ? 'ok' : 'no'}">${a.status === 'PAGO' ? 'Pago' : (atrasado(a) ? atrasoTxt(a) : 'Pendente')}</span>`],
+    r: a => [chk(a), '#' + a.num, fdata(a.data), a.cliente, resumoAt(a), a.qtd, R$(a.totalLiquido), a.venc ? fdata(a.venc) : '-', `<span class="tag ${a.status === 'PAGO' ? 'ok' : 'no'}">${a.status === 'PAGO' ? 'Pago' : (atrasado(a) ? atrasoTxt(a) : (pagoAt(a) > 0 ? 'Pago em parte' : 'Pendente'))}</span>${entInfo(a)}`],
     ex: a => a.status === 'PAGO' ? bt('📄 Recibo', `reciboPedido(${a.id})`, 'v') : bt('📤 Cobrar', `cobrar(${a.clienteId})`, 'v') + bt('💰 Receber', `receber(${a.id})`, 'ok'),
     pre: o => {
       const c = db.clientes.find(x => x.id == o.clienteId); if (!c) { toast('Cadastre e escolha um cliente.', 1); return false; }
@@ -223,6 +229,14 @@ const SCH = {
       o.qtd = o.itens.reduce((a, i) => a + i.qtd, 0); o.sabor = o.itens[0].sabor; o.unitario = o.itens[0].unitario;
       if (o.desconto === '') o.desconto = o.copos >= 12 ? o.copos : 0;
       o.totalBruto = r2(o.itens.reduce((a, i) => a + i.qtd * i.unitario, 0)); o.totalLiquido = r2(o.totalBruto - o.desconto);
+      const et = String(o.entradaTxt || '').replace(/\s|R\$/gi, ''); o.entradaTxt = et;
+      if (et) {
+        const pct = et.endsWith('%'), v = parseFloat(et.replace('%', '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+        if (!(v > 0) || (pct && v > 100)) { toast('Valor pago no pedido inválido. Use um valor (ex.: 100) ou um percentual (ex.: 50%).', 1); return false; }
+        o.entradaPct = pct ? v : null; o.entrada = r2(pct ? o.totalLiquido * v / 100 : v);
+        if (o.entrada > o.totalLiquido) { toast(`O valor pago no pedido (${R$(o.entrada)}) é maior que o total (${R$(o.totalLiquido)}).`, 1); return false; }
+        if (o.entrada >= o.totalLiquido && o.status !== 'PAGO') { o.status = 'PAGO'; o.pagoEm = o.pagoEm || o.data; }
+      } else { o.entrada = 0; o.entradaPct = null; }
     }
   },
   eventos: {
@@ -406,7 +420,7 @@ function avisoBloco(t) {
   }
   if (t === 'pend') {
     const p = db.atacado.filter(atrasado);
-    return ['⏳ Pagamento em atraso', (p.length ? p.map(a => `<div class="ai"><div><b>${a.cliente}</b><small>Pedido #${a.num}, ${R$(a.totalLiquido)}, ${atrasoTxt(a)} (${difDias(addDias(a.prazoPag, 1), hoje())} dias em atraso)</small></div><div class="row"><button class="b sm adm" onclick="cobrar(${a.clienteId})">📤 Cobrar</button><button class="b sm ok adm" onclick="receber(${a.id})">💰 Receber</button></div></div>`).join('') : '<p class="vz">Nenhum pedido vencido.</p>') + ir('receber', 'Abrir A receber')];
+    return ['⏳ Pagamento em atraso', (p.length ? p.map(a => `<div class="ai"><div><b>${a.cliente}</b><small>Pedido #${a.num}, ${pagoAt(a) > 0 ? `falta ${R$(faltaAt(a))} de ${R$(a.totalLiquido)}` : R$(a.totalLiquido)}, ${atrasoTxt(a)} (${difDias(addDias(a.prazoPag, 1), hoje())} dias em atraso)</small></div><div class="row"><button class="b sm adm" onclick="cobrar(${a.clienteId})">📤 Cobrar</button><button class="b sm ok adm" onclick="receber(${a.id})">💰 Receber</button></div></div>`).join('') : '<p class="vz">Nenhum pedido vencido.</p>') + ir('receber', 'Abrir A receber')];
   }
   if (t === 'val') { const L = lotesAlerta(); return ['⌛ Validade dos pudins', (L.length ? L.map(l => `<div class="ai"><div><b>${NS[l.sab] || l.sab}: ${l.n} un</b><small>Produzido em ${fdata(l.data)}, validade em ${fdata(l.venc)}</small></div><span class="tag ${l.dias < 0 ? 'no' : 'wa'}">${validadeTxt(l.dias)}</span></div>`).join('') : '<p class="vz">Nenhum lote perto de vencer.</p>') + ir('estoque', 'Abrir estoque')]; }
   const sal = saldos(), bx = Object.keys(ITENS).filter(k => ativo(k) && sal[k] <= minOf(k));
@@ -451,8 +465,8 @@ R.clientes = () => {
 };
 R.receber = () => {
   const p = db.atacado.filter(a => a.status !== 'PAGO').sort((a, b) => (a.prazoPag || a.data) < (b.prazoPag || b.data) ? -1 : 1);
-  $('rec-k').innerHTML = KB('Total pendente na rua', p.reduce((a, x) => a + num(x.totalLiquido), 0), 'neg') + kpi('Pedidos em aberto', p.length) + kpi('Pagamento em atraso', p.filter(atrasado).length);
-  $('rec-t').innerHTML = tbl(['Selecionar', 'Pedido', 'Data', 'Cliente', 'Qtd', 'Valor', 'Pagar até', 'Validade dos pudins', 'Situação', 'Ações'], p.map(a => [chk(a), '#' + a.num, fdata(a.data), a.cliente, a.qtd, R$(a.totalLiquido), a.prazoPag ? fdata(a.prazoPag) : '-', a.venc ? fdata(a.venc) : '-', `<span class="tag ${atrasado(a) ? 'no' : 'wa'}">${atrasado(a) ? atrasoTxt(a) : 'Em aberto'}</span>`, bt('📤 Cobrar', `cobrar(${a.clienteId})`, 'v') + bt('💰 Receber', `receber(${a.id})`, 'ok')]), 'Nenhum pedido em aberto. 🎉');
+  $('rec-k').innerHTML = KB('Total pendente na rua', p.reduce((a, x) => a + faltaAt(x), 0), 'neg') + kpi('Pedidos em aberto', p.length) + kpi('Pagamento em atraso', p.filter(atrasado).length);
+  $('rec-t').innerHTML = tbl(['Selecionar', 'Pedido', 'Data', 'Cliente', 'Qtd', 'Falta pagar', 'Pagar até', 'Validade dos pudins', 'Situação', 'Ações'], p.map(a => [chk(a), '#' + a.num, fdata(a.data), a.cliente, a.qtd, pagoAt(a) > 0 ? `<b>${R$(faltaAt(a))}</b><br><small>de ${R$(a.totalLiquido)} • pago no pedido ${R$(pagoAt(a))}${entPct(a)}</small>` : R$(a.totalLiquido), a.prazoPag ? fdata(a.prazoPag) : '-', a.venc ? fdata(a.venc) : '-', `<span class="tag ${atrasado(a) ? 'no' : 'wa'}">${atrasado(a) ? atrasoTxt(a) : (pagoAt(a) > 0 ? 'Pago em parte' : 'Em aberto')}</span>`, bt('📤 Cobrar', `cobrar(${a.clienteId})`, 'v') + bt('💰 Receber', `receber(${a.id})`, 'ok')]), 'Nenhum pedido em aberto. 🎉');
 };
 R.compras = () => rLista('compras');
 R.precos = () => {
@@ -484,8 +498,8 @@ const FORMAS = ['PIX', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 
 function receberVarios(ids) {
   const ps = db.atacado.filter(a => ids.includes(a.id) && a.status !== 'PAGO'); if (!ps.length) return;
   if (new Set(ps.map(a => a.clienteId)).size > 1) return toast('Selecione pedidos do mesmo cliente.', 1);
-  const tot = ps.reduce((s, a) => s + num(a.totalLiquido), 0), dosAvisos = !$('modal').hidden && $('m-t').textContent.includes('Pagamento em atraso');
-  ask(`Receber ${R$(tot)} de ${ps[0].cliente}${ps.length > 1 ? ` (${ps.length} pedidos: ${ps.map(a => '#' + a.num).join(', ')})` : ''}`, [['forma', 'Forma de pagamento', 'select', 'PIX', FORMAS], ['data', 'Data do pagamento', 'date', hoje()]], v => {
+  const tot = ps.reduce((s, a) => s + faltaAt(a), 0), ent = ps.reduce((s, a) => s + pagoAt(a), 0), dosAvisos = !$('modal').hidden && $('m-t').textContent.includes('Pagamento em atraso');
+  ask(`Receber ${R$(tot)} de ${ps[0].cliente}${ent > 0 ? ` (restante; ${R$(ent)} já pago no pedido)` : ''}${ps.length > 1 ? ` (${ps.length} pedidos: ${ps.map(a => '#' + a.num).join(', ')})` : ''}`, [['forma', 'Forma de pagamento', 'select', 'PIX', FORMAS], ['data', 'Data do pagamento', 'date', hoje()]], v => {
     ps.forEach(a => { a.status = 'PAGO'; a.pagoEm = v.data || hoje(); a.formaPag = v.forma; }); selAt.clear(); guardar();
     toast(ps.length > 1 ? `${ps.length} pedidos pagos de uma vez. O recibo pode juntar todos.` : 'Pagamento confirmado. O recibo já pode ser gerado.'); if (dosAvisos) avisos('pend');
   });
@@ -493,7 +507,7 @@ function receberVarios(ids) {
 const receber = id => receberVarios([id]);
 function contatado(id) { const c = db.clientes.find(x => x.id === id); c.contatadoEm = hoje(); guardar(); if (!$('modal').hidden) avisos('rc'); }
 function toggleAtivo(id) { const c = db.clientes.find(x => x.id === id); c.ativo = c.ativo === 'nao' ? 'sim' : 'nao'; guardar(); }
-function histCliente(id) { const c = db.clientes.find(x => x.id === id); info('Histórico — ' + c.nome, tbl(['Data', 'Sabor', 'Qtd', 'Valor', 'Status'], ordenar(db.atacado.filter(a => a.clienteId === id)).map(a => [fdata(a.data), resumoAt(a), a.qtd, R$(a.totalLiquido), a.status === 'PAGO' ? 'Pago' : 'Pendente']))); }
+function histCliente(id) { const c = db.clientes.find(x => x.id === id); info('Histórico — ' + c.nome, tbl(['Data', 'Sabor', 'Qtd', 'Valor', 'Status'], ordenar(db.atacado.filter(a => a.clienteId === id)).map(a => [fdata(a.data), resumoAt(a), a.qtd, R$(a.totalLiquido), a.status === 'PAGO' ? 'Pago' : (pagoAt(a) > 0 ? `Falta ${R$(faltaAt(a))}` : 'Pendente')]))); }
 function irPara(id) { switchTab(id); }
 
 /* PDV */
@@ -556,7 +570,7 @@ async function cobrancaImagem(c, ps) {
     T('CLIENTE', P + 30, y + 40, `800 20px ${FT}`, MU); T(fit(c.nome, W - 2 * P - 60, `800 40px ${FT}`), P + 30, y + 86, `800 40px ${FT}`, TX);
     if (c.tel) T(`Tel.: ${c.tel}`, P + 30, y + 126, `500 26px ${FT}`, MU); y += ch + 24;
     ps.forEach(a => {
-      const its = atItens(a), dc = num(a.desconto) > 0, n = its.length + (dc ? 1 : 0), atr0 = atrasado(a), pl = atr0 ? atrasoTxt(a) : (a.prazoPag ? `Pagar até ${fdata(a.prazoPag)}` : ''), h = 160 + n * 42 + (pl ? 38 : 0), R = W - P - 30; box(P, y, W - 2 * P, h, '#FFFFFF', BD);
+      const its = atItens(a), dc = num(a.desconto) > 0, n = its.length + (dc ? 1 : 0), atr0 = atrasado(a), pl = atr0 ? atrasoTxt(a) : (a.prazoPag ? `Pagar até ${fdata(a.prazoPag)}` : ''), ent = pagoAt(a), h = 160 + n * 42 + (pl ? 38 : 0) + (ent > 0 ? 92 : 0), R = W - P - 30; box(P, y, W - 2 * P, h, '#FFFFFF', BD);
       let yy = y + 62; const atr = atrasado(a);
       T(`Pedido #${a.num}  •  ${fdata(a.data)}`, P + 30, yy, `800 30px ${FT}`, BR);
       T(a.venc ? `Validade dos pudins: ${fdata(a.venc)}` : '', R, yy, `700 24px ${FT}`, MU, 'right');
@@ -564,9 +578,11 @@ async function cobrancaImagem(c, ps) {
       its.forEach(i => { T(fit(`${i.qtd}x ${NS[i.sabor] || i.sabor}`, 620, `500 28px ${FT}`), P + 30, yy, `500 28px ${FT}`, TX); T(R$(num(i.qtd) * num(i.unitario)), R, yy, `600 28px ${FT}`, TX, 'right'); yy += 42; });
       if (dc) { T('Desconto logística', P + 30, yy, `500 26px ${FT}`, MU); T('−' + R$(a.desconto), R, yy, `600 26px ${FT}`, MU, 'right'); yy += 42; }
       if (!seco) { ctx.strokeStyle = BD; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(P + 30, yy - 24); ctx.lineTo(R, yy - 24); ctx.stroke(); }
-      T('Total do pedido', P + 30, yy + 14, `700 26px ${FT}`, MU); T(R$(a.totalLiquido), R, yy + 16, `800 34px ${FT}`, BR, 'right'); y += h + 18;
+      T('Total do pedido', P + 30, yy + 14, `700 26px ${FT}`, MU); T(R$(a.totalLiquido), R, yy + 16, `800 34px ${FT}`, ent > 0 ? TX : BR, 'right');
+      if (ent > 0) { yy += 60; T('Pago no pedido' + entPct(a), P + 30, yy, `600 26px ${FT}`, '#2E7D32'); T('−' + R$(ent), R, yy, `700 28px ${FT}`, '#2E7D32', 'right'); yy += 44; T('Falta pagar', P + 30, yy, `800 28px ${FT}`, RD); T(R$(faltaAt(a)), R, yy + 2, `800 34px ${FT}`, RD, 'right'); }
+      y += h + 18;
     });
-    const tot = ps.reduce((s, a) => s + num(a.totalLiquido), 0); y += 6; box(P, y, W - 2 * P, 214, BR);
+    const tot = ps.reduce((s, a) => s + faltaAt(a), 0); y += 6; box(P, y, W - 2 * P, 214, BR);
     T('TOTAL EM ABERTO', W / 2, y + 54, `700 26px ${FT}`, '#F5DDB8', 'center'); T(R$(tot), W / 2, y + 144, `800 86px ${FT}`, '#FFFFFF', 'center'); T(`${ps.length} pedido${ps.length > 1 ? 's' : ''}`, W / 2, y + 188, `600 24px ${FT}`, '#F5DDB8', 'center'); y += 214 + 24;
     box(P, y, W - 2 * P, 236, '#FFF3DC', GO);
     T('PAGUE VIA PIX', W / 2, y + 70, `58px ${FD}`, BR, 'center'); T('Chave Pix (e-mail)', W / 2, y + 112, `600 24px ${FT}`, MU, 'center');
@@ -613,10 +629,11 @@ async function recibo(cid, ids, modo = 'recibo') {
       y += 6;
     });
     if (num(a.desconto) > 0) { d.text('Desconto logística', 40, y); d.text('-' + R$(a.desconto), 146, y); y += 6; }
+    if (pagoAt(a) > 0) { d.text('Pago no pedido' + entPct(a), 40, y); d.text((cob ? '-' : '') + R$(pagoAt(a)), 146, y); y += 6; if (cob) { d.setFont('helvetica', 'bold'); d.text('Falta pagar', 40, y); d.text(R$(faltaAt(a)), 146, y); d.setFont('helvetica', 'normal'); y += 6; } }
     if (!cob) { d.setTextColor(90); d.text(`Pago em ${fdata(a.pagoEm || a.data)} - ${a.formaPag || 'forma não informada'}`, 40, y); d.setTextColor(0); y += 6; }
     d.setDrawColor(226, 232, 240); d.line(14, y - 2, 196, y - 2); y += 3;
   });
-  const T = ps.reduce((a, p) => a + num(p.totalLiquido), 0);
+  const T = ps.reduce((a, p) => a + (cob ? faltaAt(p) : num(p.totalLiquido)), 0);
   y += 4; if (y > 255) { d.addPage(); y = 20; }
   d.setFont('helvetica', 'bold'); d.setFontSize(12); d.setTextColor(cob ? 200 : 0, 0, 0); d.text(`${cob ? 'A pagar' : 'Total pago'}: ${R$(T)}`, 196, y, { align: 'right' });
   d.setTextColor(0); d.setFontSize(9); d.setFont('helvetica', 'normal'); if (cob) d.text(`Pagamento via Pix - chave e-mail: ${EMP.pix}`, 14, 285); d.text('Obrigado pela preferência!', 196, 285, { align: 'right' });
@@ -786,7 +803,7 @@ function dLog(c, r) {
   try {
     switch (c) {
       case 'vendas': return `Venda #${r.num}: ${R$(r.liquido)} (${r.produto} ${r.qtd}x, ${r.pgto})`;
-      case 'atacado': return `Pedido #${r.num} de ${r.cliente}: ${R$(r.totalLiquido)} (${r.status === 'PAGO' ? 'pago' : 'pendente'})`;
+      case 'atacado': return `Pedido #${r.num} de ${r.cliente}: ${R$(r.totalLiquido)} (${r.status === 'PAGO' ? 'pago' : (num(r.entrada) > 0 ? 'pago no pedido ' + R$(r.entrada) : 'pendente')})`;
       case 'despesas': return `Despesa "${r.item}": ${R$(dtot(r))} (${r.categoria})`;
       case 'pagamentos': return `Saque de ${R$(r.valor)} (${r.tipo})`;
       case 'ajustes': return `Ajuste em ${CXN[r.caixa] || r.caixa}: ${R$(r.valor)}`;
@@ -930,7 +947,7 @@ function renderSel() {
   for (const id of [...selAt]) if (!db.atacado.some(a => a.id === id)) selAt.delete(id);
   const t = document.querySelector('.tab.on'), ps = db.atacado.filter(a => selAt.has(a.id)), ok = t && (t.id === 'tab-atacado' || t.id === 'tab-receber') && ps.length;
   document.body.classList.toggle('has-sel', !!ok); bar.hidden = !ok; if (!ok) return;
-  const ab = ps.filter(a => a.status !== 'PAGO'), pg = ps.filter(a => a.status === 'PAGO'), mesmo = new Set(ps.map(a => a.clienteId)).size === 1, ids = ps.map(a => a.id).join(','), tot = ps.reduce((s, a) => s + num(a.totalLiquido), 0);
+  const ab = ps.filter(a => a.status !== 'PAGO'), pg = ps.filter(a => a.status === 'PAGO'), mesmo = new Set(ps.map(a => a.clienteId)).size === 1, ids = ps.map(a => a.id).join(','), tot = ps.reduce((s, a) => s + (a.status === 'PAGO' ? num(a.totalLiquido) : faltaAt(a)), 0);
   let acoes = '', aviso = '';
   if (!mesmo) aviso = 'Escolha pedidos do mesmo cliente.'; else if (ab.length && pg.length) aviso = 'Escolha só pedidos abertos ou só pedidos pagos.';
   else if (ab.length) acoes = `<button class="b pri adm" onclick="receberVarios([${ids}])">Receber juntos</button><button class="b" onclick="cobrar(${ps[0].clienteId},[${ids}])">Cobrar</button>`;
